@@ -9,8 +9,6 @@ function createRepositoryCard(repository) {
   const link = document.createElement("a");
   link.href = repository.url;
   link.textContent = repository.name;
-  link.target = "_blank";
-  link.rel = "noopener noreferrer";
   heading.append(link);
 
   const owner = document.createElement("p");
@@ -34,6 +32,34 @@ function createRepositoryCard(repository) {
   return item;
 }
 
+function isValidRepository(repository) {
+  if (!repository || typeof repository !== "object") {
+    return false;
+  }
+
+  const requiredStrings = ["name", "owner", "description", "url", "language", "starredAt"];
+  if (!requiredStrings.every((field) => typeof repository[field] === "string" && repository[field].trim())) {
+    return false;
+  }
+
+  try {
+    const url = new URL(repository.url);
+    if (url.protocol !== "http:" && url.protocol !== "https:") {
+      return false;
+    }
+  } catch {
+    return false;
+  }
+
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(repository.starredAt)) {
+    return false;
+  }
+
+  const starredDate = new Date(`${repository.starredAt}T00:00:00`);
+  return !Number.isNaN(starredDate.getTime())
+    && starredDate.toISOString().slice(0, 10) === repository.starredAt;
+}
+
 async function loadRepositories() {
   try {
     const response = await fetch("events.json");
@@ -46,10 +72,18 @@ async function loadRepositories() {
       throw new Error("Repository data must be a list");
     }
 
-    repositoryList.replaceChildren(...repositories.map(createRepositoryCard));
-    listStatus.textContent = repositories.length
-      ? ""
-      : "No starred repositories to show yet.";
+    const validRepositories = repositories.filter(isValidRepository);
+    repositoryList.replaceChildren(...validRepositories.map(createRepositoryCard));
+
+    if (validRepositories.length === 0) {
+      listStatus.textContent = repositories.length
+        ? "No valid starred repositories are available."
+        : "No starred repositories to show yet.";
+    } else if (validRepositories.length < repositories.length) {
+      listStatus.textContent = "Some starred repositories could not be loaded.";
+    } else {
+      listStatus.textContent = "";
+    }
   } catch (error) {
     console.error("Could not load starred repositories:", error);
     listStatus.textContent = "Could not load repositories. Please try again later.";
